@@ -1,10 +1,14 @@
 {
-  "name": "Claude Code",
-  "build": { "dockerfile": "Dockerfile" },
+  "name": "production-agentic-system-devcontainer",
+  "image": "mcr.microsoft.com/devcontainers/python:3-3.12-bookworm",
 
   "features": {
     // Installs the Claude Code CLI (and Node.js if missing)
-    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
+    "ghcr.io/devcontainers-extra/features/uv:1": {},
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {
+      "moby": false
+    }
   },
 
   "remoteUser": "vscode",
@@ -14,13 +18,9 @@
     "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume"
   ],
   "containerEnv": {
-    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
+    "UV_PROJECT_ENVIRONMENT": "/opt/venv"
   },
-
-  "customizations": {
-    "vscode": {
-      // Installed inside the container only
-      "extensions": ["anthropic.claude-code"]
-    }
-  }
+  // "workspaceFolder": "/workspaces/production-agentic-system",
+  "postCreateCommand": "mkdir -p /home/vscode/.claude && chown vscode:vscode /home/vscode/.claude; sudo uv pip install --system -r pyproject.toml"
 }
