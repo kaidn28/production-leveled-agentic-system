@@ -4,43 +4,56 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-app}
+      POSTGRES_DB: ${DB_NAME:-app_db}
     ports:
       - "5432:5432"
     volumes:
       - pgvector_data:/var/lib/postgresql/data
+      - ./deploy/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${DB_NAME:-app_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-app_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
     restart: unless-stopped
   migrate:
-    build: .
-    profiles: ["migrate"]
+    image: migrate/migrate:v4.18.1
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-app_db}
+      DB_PORT: ${DB_PORT:-5432}
+    volumes:
+      - ./db/migrations:/migrations:ro
+    command:
+      - "-path=/migrations"
+      - "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:${DB_PORT}/${DB_NAME}?sslmode=disable"
+      - "up"
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@{DB_HOST:-localhost}:{DB_PORT:-5432}/${DB_NAME:-app_db}
-    command: ["alembic", "upgrade", "head"]
     restart: "no"
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: . 
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "8000:8000"
     volumes:
-      - ./app:/app/app
+      - ./app:/app/app:ro
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-app_db}
       PYTHONPATH: /app
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
+  ui:
+    build: .
+    command: streamlit run tools/playground.py
+    ports: 
+      - 8501:8501
+    volumes:
+      - ./tools:/app/tools:ro
 
 volumes:
   pgvector_data:
